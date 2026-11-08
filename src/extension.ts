@@ -62,7 +62,7 @@ export function activate(context: vscode.ExtensionContext): unknown {
     segmentsView.setSpotlightOptions(options);
     void vscode.commands.executeCommand('setContext', 'sightread.spotlightActive', options.enabled);
     spotlightStatus.text = `$(${options.enabled ? 'eye' : 'eye-closed'}) ${spotlightLabel(options)}`;
-    spotlightStatus.tooltip = 'Click to turn Spotlight on/off · ⌘K L / Ctrl+K L to configure';
+    spotlightStatus.tooltip = 'Click or ⌘K ⇧L / Ctrl+K Shift+L to turn Spotlight on/off · ⌘K L / Ctrl+K L to configure';
   };
   spotlightStatus.show();
   // an active filter hides marks everywhere — without a global signal, a

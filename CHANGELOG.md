@@ -2,6 +2,10 @@
 
 All notable changes to the SightRead extension are documented in this file.
 
+## [2.3.1] — 2026-11-08
+
+- **Dedicated Spotlight toggle shortcut** — press `⌘K ⇧L` on macOS or `Ctrl+K Shift+L` on Windows/Linux to turn Spotlight on or off while preserving the configured effects. `⌘K L` / `Ctrl+K L` continues to open the configuration picker. The status-bar tooltip and shortcut documentation now include the toggle binding.
+
 ## [2.3.0] — 2026-10-19
 
 - **Reorder Markers by dragging** — arrange files and the manual marks / whole AI guides within each file. Drop onto a sibling to place the item before it, onto its file header to append a mark/guide, or onto empty space to append a file. Ordering persists per workspace; new items follow manually ordered items. Guide steps retain their original sequence. **Reset Marker Order** restores the defaults.
