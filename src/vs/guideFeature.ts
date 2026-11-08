@@ -254,7 +254,7 @@ export class GuideFeature implements vscode.Disposable {
   }
 
   /**
-   * Multi-select over the accent keys present in the active file's marks —
+   * Multi-select over the accent keys present in the workspace's marks —
    * manual colors and AI roles alike — plus whatever is currently hidden (so
    * a hidden accent can always be brought back). Checked = visible;
    * confirming hides the unchecked. Session-wide state, owned by the
@@ -262,11 +262,10 @@ export class GuideFeature implements vscode.Disposable {
    * sidebar view.
    */
   private async filterMarks(): Promise<void> {
-    const editor = vscode.window.activeTextEditor;
     const hidden = this.compositor.getHiddenAccents();
     const counts = new Map<string, number>();
-    if (editor) {
-      for (const m of this.repo.get(editor.document.uri).marks) {
+    for (const uri of this.repo.uris()) {
+      for (const m of this.repo.get(vscode.Uri.parse(uri)).marks) {
         const key = accentKey(m.accent);
         counts.set(key, (counts.get(key) ?? 0) + 1);
       }
@@ -280,7 +279,7 @@ export class GuideFeature implements vscode.Disposable {
       (a, b) => rank(a) - rank(b) || a.localeCompare(b),
     );
     if (keys.length === 0) {
-      void vscode.window.showInformationMessage('SightRead: no marks in this file to filter.');
+      void vscode.window.showInformationMessage('SightRead: no marks in this workspace to filter.');
       return;
     }
     const label = (key: string): string => {

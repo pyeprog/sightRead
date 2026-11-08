@@ -44,7 +44,7 @@ export function markVisible(a: Accent, hidden: ReadonlySet<string>): boolean {
 }
 
 /** Inverse of accentKey — used by the filter UI to render swatches for keys
- *  that are hidden but no longer present in the file. */
+ *  that are hidden but no longer present in the workspace. */
 export function accentFromKey(key: string): Accent {
   return key.startsWith('color:')
     ? { kind: 'color', color: key.slice('color:'.length) as MarkerColor }

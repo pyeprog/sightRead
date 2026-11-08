@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { MarkerTreeOrder } from '../core/markerTreeOrder';
 import {
   Guide,
   Mark,
@@ -11,6 +12,9 @@ import {
 import { Compositor } from './compositor';
 import { MarkRepository } from './markRepository';
 import { accentPaint, guidePaint, swatchIcon } from './palette';
+
+const ORDER_STORAGE_KEY = 'sightread.markersViewOrder';
+const TREE_MIME = 'application/vnd.code.tree.sightread.markersview';
 
 export interface FileNode {
   kind: 'file';
@@ -32,13 +36,18 @@ export type MarksNode = FileNode | GuideNode | MarkNode;
 /**
  * Sidebar list of every mark in the workspace, grouped by file. AI guides
  * sit as one node each with their steps beneath; loose manual marks list
- * beside them in line order. Marks of a hidden accent (color or role)
- * disappear here too — the filter applies everywhere, not just to editor
- * decorations.
+ * beside them in line order until manually reordered. Marks of a hidden
+ * accent (color or role) disappear here too — the filter applies everywhere,
+ * not just to editor decorations.
  */
 export class MarkersViewFeature
-  implements vscode.TreeDataProvider<MarksNode>, vscode.Disposable
+  implements
+    vscode.TreeDataProvider<MarksNode>,
+    vscode.TreeDragAndDropController<MarksNode>,
+    vscode.Disposable
 {
+  readonly dragMimeTypes: readonly string[] = [TREE_MIME];
+  readonly dropMimeTypes: readonly string[] = [TREE_MIME];
   private emitter = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.emitter.event;
   private view: vscode.TreeView<MarksNode>;
@@ -47,13 +56,19 @@ export class MarkersViewFeature
   /** default collapsible state for the current render generation */
   private defaultCollapsed = false;
   private subscriptions: vscode.Disposable[] = [];
+  private order: MarkerTreeOrder;
+  private dragSource: MarksNode | undefined;
 
   constructor(
     private repo: MarkRepository,
     private compositor: Compositor,
+    private memento: vscode.Memento,
   ) {
+    this.order = new MarkerTreeOrder(memento.get(ORDER_STORAGE_KEY, {}));
+    this.pruneOrder();
     this.view = vscode.window.createTreeView('sightread.markersView', {
       treeDataProvider: this,
+      dragAndDropController: this,
     });
     // an active filter silently hides marks — flag it above the tree with the
     // real hidden count. A set message also suppresses the welcome view, so it
@@ -75,6 +90,7 @@ export class MarkersViewFeature
     this.subscriptions.push(
       this.view,
       repo.onDidChange(() => {
+        this.pruneOrder();
         syncFilterMessage();
         this.emitter.fire();
       }),
@@ -86,6 +102,11 @@ export class MarkersViewFeature
         this.setFolded(true),
       ),
       vscode.commands.registerCommand('sightread.markersExpandAll', () => this.setFolded(false)),
+      vscode.commands.registerCommand('sightread.markersResetOrder', async () => {
+        this.order.reset();
+        this.emitter.fire();
+        await this.saveOrder();
+      }),
       vscode.commands.registerCommand('sightread.removeMarker', (node: MarksNode) => {
         if (node?.kind !== 'mark') {
           return;
@@ -127,6 +148,104 @@ export class MarkersViewFeature
   /** Re-renders all items (palette change: swatch icons are built per item). */
   refresh(): void {
     this.emitter.fire();
+  }
+
+  handleDrag(
+    source: readonly MarksNode[],
+    dataTransfer: vscode.DataTransfer,
+    token: vscode.CancellationToken,
+  ): void {
+    this.dragSource = undefined;
+    if (token.isCancellationRequested || source.length !== 1) {
+      return;
+    }
+    const node = source[0];
+    if (node.kind === 'mark' && node.mark.guideId !== undefined) {
+      return;
+    }
+    this.dragSource = node;
+    dataTransfer.set(TREE_MIME, new vscode.DataTransferItem(node));
+  }
+
+  async handleDrop(
+    target: MarksNode | undefined,
+    dataTransfer: vscode.DataTransfer,
+    token: vscode.CancellationToken,
+  ): Promise<void> {
+    const source = this.dragSource;
+    this.dragSource = undefined;
+    if (!source || token.isCancellationRequested || dataTransfer.get(TREE_MIME)?.value !== source) {
+      return;
+    }
+    let parent: string;
+    let defaults: string[];
+    let targetKey: string | undefined;
+    if (source.kind === 'file') {
+      if (target && target.kind !== 'file') {
+        return;
+      }
+      parent = '';
+      defaults = this.repo.uris();
+      targetKey = target?.uri.toString();
+    } else {
+      if (
+        !target || target.uri.toString() !== source.uri.toString() ||
+        (target.kind === 'mark' && target.mark.guideId !== undefined)
+      ) {
+        return;
+      }
+      parent = source.uri.toString();
+      defaults = this.fileEntries(source.uri).map((node) => this.orderKey(node));
+      targetKey = target.kind === 'file' ? undefined : this.orderKey(target);
+    }
+    if (this.order.move(parent, defaults, this.orderKey(source), targetKey)) {
+      this.emitter.fire();
+      await this.saveOrder();
+    }
+  }
+
+  /** Stable identity, independent of line shifts and collapse generations. */
+  private orderKey(node: MarksNode): string {
+    if (node.kind === 'file') {
+      return node.uri.toString();
+    }
+    return node.kind === 'guide' ? `guide:${node.guide.id}` : `mark:${node.mark.id}`;
+  }
+
+  private ordered(parent: string, nodes: MarksNode[]): MarksNode[] {
+    const byKey = new Map(nodes.map((node) => [this.orderKey(node), node]));
+    return this.order.keys(parent, [...byKey.keys()]).map((key) => byKey.get(key)!);
+  }
+
+  /** Complete siblings in default order, including currently filtered marks. */
+  private fileEntries(uri: vscode.Uri): MarksNode[] {
+    const state = this.repo.get(uri);
+    const entries: { line: number; node: MarksNode }[] = state.guides.map((guide) => ({
+      line: guideEnvelope(state, guide.id)?.startLine ?? 0,
+      node: { kind: 'guide', uri, guide },
+    }));
+    for (const mark of state.marks) {
+      if (mark.guideId === undefined) {
+        entries.push({ line: mark.startLine, node: { kind: 'mark', uri, mark } });
+      }
+    }
+    return entries.sort((a, b) => a.line - b.line).map((entry) => entry.node);
+  }
+
+  private pruneOrder(): void {
+    const uris = this.repo.uris();
+    const groups = new Map<string, readonly string[]>([['', uris]]);
+    for (const uri of uris) {
+      groups.set(uri, this.fileEntries(vscode.Uri.parse(uri)).map((node) => this.orderKey(node)));
+    }
+    if (this.order.prune(groups)) {
+      void this.saveOrder();
+    }
+  }
+
+  private saveOrder(): Thenable<void> {
+    const stored = this.order.snapshot();
+    return this.memento.update(ORDER_STORAGE_KEY, Object.keys(stored).length ? stored : undefined);
   }
 
   /** Tree-only collapse/expand-all, mirrored into the when-clause context
@@ -246,29 +365,15 @@ export class MarkersViewFeature
     if (!node) {
       // the empty state is the viewsWelcome contribution (package.json);
       // a file whose every entry is filtered out drops with its marks
-      return this.repo
-        .uris()
-        .map((u) => ({ kind: 'file' as const, uri: vscode.Uri.parse(u) }))
+      const files: FileNode[] = this.repo.uris()
+        .map((u) => ({ kind: 'file', uri: vscode.Uri.parse(u) }));
+      return this.ordered('', files)
         .filter((f) => this.getChildren(f).length > 0);
     }
     if (node.kind === 'file') {
-      const state = this.repo.get(node.uri);
       const hidden = this.compositor.getHiddenAccents();
-      // line order, not creation order — the list mirrors the file top-down
-      const entries: { line: number; node: MarksNode }[] = [];
-      for (const guide of state.guides) {
-        const envelope = guideEnvelope(state, guide.id);
-        entries.push({
-          line: envelope?.startLine ?? 0,
-          node: { kind: 'guide', uri: node.uri, guide },
-        });
-      }
-      for (const mark of state.marks) {
-        if (mark.guideId === undefined && markVisible(mark.accent, hidden)) {
-          entries.push({ line: mark.startLine, node: { kind: 'mark', uri: node.uri, mark } });
-        }
-      }
-      return entries.sort((a, b) => a.line - b.line).map((e) => e.node);
+      return this.ordered(node.uri.toString(), this.fileEntries(node.uri))
+        .filter((entry) => entry.kind !== 'mark' || markVisible(entry.mark.accent, hidden));
     }
     if (node.kind === 'guide') {
       // order stays the original reading-order position so numbering matches

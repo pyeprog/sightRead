@@ -29,7 +29,7 @@ export function activate(context: vscode.ExtensionContext): unknown {
   const segmentCache = new SegmentCache();
   const compositor = new Compositor((uri) => repo.get(uri));
   const spotlight = new SpotlightController(context.workspaceState);
-  const markersView = new MarkersViewFeature(repo, compositor);
+  const markersView = new MarkersViewFeature(repo, compositor, context.workspaceState);
   const segmentsView = new SegmentsViewFeature(repo, compositor);
   const entries = new EntriesFeature();
   const entriesView = new EntriesViewFeature(entries);

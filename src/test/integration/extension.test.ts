@@ -64,6 +64,18 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function toggleMarkFilterItem(index: number): Promise<void> {
+  const accepted = vscode.commands.executeCommand('sightread.guideFilterRoles');
+  await sleep(250);
+  // Multi-select showQuickPick starts with no active item; the first move focuses it.
+  for (let i = 0; i <= index; i++) {
+    await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext');
+  }
+  await vscode.commands.executeCommand('workbench.action.quickPickManyToggle');
+  await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+  await accepted;
+}
+
 suite('SightRead integration', () => {
   test('activates and registers all commands', async () => {
     await getApi();
@@ -89,6 +101,7 @@ suite('SightRead integration', () => {
       'sightread.removeAllMarkers',
       'sightread.markersCollapseAll',
       'sightread.markersExpandAll',
+      'sightread.markersResetOrder',
       'sightread.trailCollapseAll',
       'sightread.trailExpandAll',
       'sightread.trailClear',
@@ -812,6 +825,93 @@ suite('SightRead integration', () => {
     api._test.compositor.setHiddenAccents(new Set());
     assert.strictEqual(view.getChildren(guideNode).length, 2, 'clearing the filter restores steps');
     api._test.repo.set(doc.uri, { marks: [], guides: [] });
+  });
+
+  test('filter marks QuickPick includes colors from other files and restores them', async function () {
+    this.timeout(10000);
+    const { repo, compositor, markersView } = (await getApi())._test;
+    const original = repo.uris().map((u) => {
+      const uri = vscode.Uri.parse(u);
+      return { uri, state: repo.get(uri) };
+    });
+    const originalHidden = compositor.getHiddenAccents();
+    const originalEditor = vscode.window.activeTextEditor;
+    const first = await vscode.workspace.openTextDocument({ content: 'yellow\n' });
+    const second = await vscode.workspace.openTextDocument({ content: 'blue\n' });
+    try {
+      repo.clearAll();
+      compositor.setHiddenAccents(new Set());
+      repo.set(first.uri, {
+        marks: [{ id: 'filter-yellow', accent: { kind: 'color', color: 'yellow' }, startLine: 0, endLine: 0 }],
+        guides: [],
+      });
+      repo.set(second.uri, {
+        marks: [{ id: 'filter-blue', accent: { kind: 'color', color: 'blue' }, startLine: 0, endLine: 0 }],
+        guides: [],
+      });
+      await vscode.window.showTextDocument(first);
+
+      // Blue follows yellow in the picker even though its file is not active.
+      await toggleMarkFilterItem(1);
+      assert.deepStrictEqual(compositor.getHiddenAccents(), new Set(['color:blue']));
+      assert.deepStrictEqual(
+        markersView.getChildren().map((node) => node.kind === 'file' ? node.uri.toString() : undefined),
+        [first.uri.toString()],
+        'the other file disappears when its color is hidden',
+      );
+
+      await toggleMarkFilterItem(1);
+      assert.deepStrictEqual(compositor.getHiddenAccents(), new Set());
+      assert.strictEqual(markersView.getChildren().length, 2, 'restoring blue brings its file back');
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+      repo.clearAll();
+      for (const { uri, state } of original) { repo.set(uri, state); }
+      compositor.setHiddenAccents(originalHidden);
+      if (originalEditor) { await vscode.window.showTextDocument(originalEditor.document); }
+    }
+  });
+
+  test('filter marks QuickPick works without a text editor and restores absent hidden colors', async function () {
+    this.timeout(10000);
+    const { repo, compositor } = (await getApi())._test;
+    const original = repo.uris().map((u) => {
+      const uri = vscode.Uri.parse(u);
+      return { uri, state: repo.get(uri) };
+    });
+    const originalHidden = compositor.getHiddenAccents();
+    const originalEditor = vscode.window.activeTextEditor;
+    const doc = await vscode.workspace.openTextDocument({ content: 'yellow\n' });
+    let panel: vscode.WebviewPanel | undefined;
+    try {
+      repo.clearAll();
+      repo.set(doc.uri, {
+        marks: [{ id: 'filter-yellow', accent: { kind: 'color', color: 'yellow' }, startLine: 0, endLine: 0 }],
+        guides: [],
+      });
+      compositor.setHiddenAccents(new Set(['color:blue']));
+      // A webview has no text editor and leaves existing unsaved documents intact.
+      panel = vscode.window.createWebviewPanel(
+        'sightread.filterTest', 'Filter test', vscode.ViewColumn.Active, {},
+      );
+      await sleep(250);
+      assert.strictEqual(vscode.window.activeTextEditor, undefined);
+
+      await toggleMarkFilterItem(0);
+      assert.deepStrictEqual(compositor.getHiddenAccents(), new Set(['color:yellow', 'color:blue']));
+      await toggleMarkFilterItem(1);
+      assert.deepStrictEqual(
+        compositor.getHiddenAccents(), new Set(['color:yellow']),
+        'an absent hidden color remains available to restore',
+      );
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+      panel?.dispose();
+      repo.clearAll();
+      for (const { uri, state } of original) { repo.set(uri, state); }
+      compositor.setHiddenAccents(originalHidden);
+      if (originalEditor) { await vscode.window.showTextDocument(originalEditor.document); }
+    }
   });
 
   test('palette setting switches every accent paint between the two bands', async () => {

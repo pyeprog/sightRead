@@ -96,6 +96,8 @@ All commands live under the `SightRead:` prefix in the Command Palette. The ever
 
 View items carry their own right-click actions: marks — `Edit Note` and an inline delete; segments — `Mark…` / `Mark with Note…` / `Fold Inside` / `Unfold Inside` / `Remove Markers`; trail nodes — `Go to Call Site` and an inline remove.
 
+In **Markers**, drag a file onto another file to place it before that file; drag a manual mark or a whole AI guide onto a sibling in the same file to place it before that item. Drop a file on empty space to move it to the end, or drop a mark/guide on its own file header to move it to the end of that file. The order is saved per workspace, and new items follow the manually ordered items. Guide steps keep their original order. Use **Reset Marker Order** in the view's `…` menu or command palette to restore the default file order and code-line order within each file.
+
 ## ⌨️ Default keybindings
 
 One `⌘K` chord family (`Ctrl+K` on Windows/Linux):

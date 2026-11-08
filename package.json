@@ -2,7 +2,7 @@
   "name": "sightread",
   "displayName": "SightRead",
   "description": "A reading lens for code: highlight, fold and dim to read in place; AI signposts and route-finding to navigate the codebase.",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "publisher": "WaylongLeon",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -288,6 +288,11 @@
         "title": "Expand All",
         "category": "SightRead",
         "icon": "$(expand-all)"
+      },
+      {
+        "command": "sightread.markersResetOrder",
+        "title": "Reset Marker Order",
+        "category": "SightRead"
       },
       {
         "command": "sightread.trailCollapseAll",
@@ -674,6 +679,11 @@
           "command": "sightread.removeAllMarkers",
           "when": "view == sightread.markersView",
           "group": "1_manage@1"
+        },
+        {
+          "command": "sightread.markersResetOrder",
+          "when": "view == sightread.markersView",
+          "group": "1_manage@2"
         },
         {
           "command": "sightread.planRoute",

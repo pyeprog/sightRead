@@ -97,6 +97,8 @@ SightRead强化“人的阅读能力“本身，在你的代码上附上一层�
 
 视图条目各有右键操作：标记——`Edit Note` 与行内删除；段——`Mark…` / `Mark with Note…` / `Fold Inside` / `Unfold Inside` / `Remove Markers`；trail 节点——`Go to Call Site` 与行内移除。
 
+**Markers** 支持拖动排序：文件拖到另一个文件上，排到它前面；同一文件内，手动标记和整个 AI Guide 也可拖到同级条目前面。文件拖到空白处可放到末尾，标记或 Guide 拖到所属文件标题上可放到该文件末尾。顺序按工作区保存，新增条目追加在已手动排序的条目后面，Guide 内部步骤保持原序。在视图 `…` 菜单或命令面板执行 **Reset Marker Order**，可恢复默认文件顺序及文件内的代码行顺序。
+
 ## ⌨️ 默认快捷键
 
 统一的 `⌘K` chord 家族（Windows/Linux 为 `Ctrl+K`）：

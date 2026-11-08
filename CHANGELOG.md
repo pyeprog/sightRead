@@ -2,6 +2,11 @@
 
 All notable changes to the SightRead extension are documented in this file.
 
+## [2.3.0] — 2026-10-19
+
+- **Reorder Markers by dragging** — arrange files and the manual marks / whole AI guides within each file. Drop onto a sibling to place the item before it, onto its file header to append a mark/guide, or onto empty space to append a file. Ordering persists per workspace; new items follow manually ordered items. Guide steps retain their original sequence. **Reset Marker Order** restores the defaults.
+- **Fix: Filter Marks lists the whole workspace** — the picker now includes colors and AI roles from every marked file, with workspace-wide counts, instead of only the active file. It also works with no active text editor; hidden accents remain available to restore even after their last mark is removed.
+
 ## [2.2.0] — 2026-10-16
 
 - **Composable Spotlight effects** — replace the fixed levels with a multi-select QuickPick. Choose whether to dim code outside the current function and other segments inside it, then keep outside function declarations, inner function declarations, related function declarations, or symbol-related segments bright. Declaration options keep the declaration lines lit while function bodies follow the dimming rules; bright exceptions combine.

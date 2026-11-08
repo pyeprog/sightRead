@@ -49,8 +49,8 @@
 - 删除双保险：
   - **自动（逐条语义，2026-08-11 起）**：任何编辑与某条标记的行范围相交 → 删那一条；其余各自平移。AI 步骤同规则——解读不再整份存亡。
   - **手动批量**：删除选区内 / 当前函数内 / 当前文件内（含 AI 步骤）/ 全 workspace（Clear All，带确认）。
-- **过滤**（Filter Marks…）：多选 QuickPick 列当前文件实际出现的 accent key（`color:yellow` / `role:main` / `role:` 未标注）∪ 已隐藏项，颜色排前、角色按语义组排序。隐藏集全局生效：编辑器装饰、Markers 视图、Segments/Trail 的 label 染色一律消失；状态栏 `N hidden` 项兜底提示。
-- 侧边栏 **Markers 视图**：按文件分组、行序混排 guide 节点与 loose 标记；步骤与手动标记同 contextValue（`mark`）——inline 垃圾桶与 Edit Note 对两者一视同仁（步骤的 note 可改可存）。标题栏：Interpret (AI) / Mark with Note / Filter（动态互换）/ Collapse-Expand All（动态互换，仅树），溢出菜单 Clear All。message 行显示过滤态（`⊘ N hidden`，N = 真实被隐藏的标记数而非隐藏键数；0 时必须清空 message——message 会压制 viewsWelcome，残留会让清空后的视图回不到空态。整文件被滤空时该文件行一并消失）。
+- **过滤**（Filter Marks…）：多选 QuickPick 列工作区全部标记实际出现的 accent key（`color:yellow` / `role:main` / `role:` 未标注）∪ 已隐藏项，数量也按工作区汇总；不依赖当前活动编辑器。颜色排前、角色按语义组排序。隐藏集全局生效：编辑器装饰、Markers 视图、Segments/Trail 的 label 染色一律消失；状态栏 `N hidden` 项兜底提示。
+- 侧边栏 **Markers 视图**：按文件分组，文件内默认按行序混排 guide 节点与 loose 标记。支持文件间、同一文件内的同级拖动排序：拖到兄弟节点前，文件拖到空白处置底，loose 标记或整个 guide 拖到所属文件标题置底；不能跨文件移动或拖动 guide 内步骤。手动顺序独立保存在 workspaceState 的 `sightread.markersViewOrder`，按父节点键（根为 `''`，文件为 URI）保存稳定子节点键（文件 URI / `mark:id` / `guide:id`），不改变 Mark.order 或源码位置。先对全部节点排序再过滤，新增节点追加在已排序节点后面，删除时清理失效键。步骤与手动标记同 contextValue（`mark`）——inline 垃圾桶与 Edit Note 对两者一视同仁（步骤的 note 可改可存）。标题栏：Interpret (AI) / Mark with Note / Filter（动态互换）/ Collapse-Expand All（动态互换，仅树），溢出菜单 Clear All / Reset Marker Order（恢复 repo 文件插入序和文件内行序）。message 行显示过滤态（`⊘ N hidden`，N = 真实被隐藏的标记数而非隐藏键数；0 时必须清空 message——message 会压制 viewsWelcome，残留会让清空后的视图回不到空态。整文件被滤空时该文件行一并消失）。
 - **视图跟随光标**（2026-07-14）：光标落在某标记行内 → Markers 视图选中该条目（loose 优先于步骤；树处于收起态时跳过）。
 
 ### 3.3 变量染色（variable tint）
@@ -192,6 +192,7 @@ src/
                       csharp/cCpp/ruby/php/swift/kotlin + generic 兜底，
                       index.syntaxFor 按 languageId 整组分派，expression 是中立表达式工具
     marks.ts          统一标记数据操作（accent/编辑平移/相交删除/guide 壳与 envelope）
+    markerTreeOrder.ts Markers 文件及同级条目的展示排序（快照/恢复/删除清理）
     focus.ts          焦点集合计算、行区间代数（merge/subtract/contain）
     enclosing.ts      "当前函数"选择（显式命令取最内层 vs 聚光灯的头行让位）
     entries.ts        入口点分类（引用位置 + 语言语法提示）
@@ -212,7 +213,7 @@ src/
     spotlight.ts      聚光灯效果状态、QuickPick + 焦点计算入口
     skeletonFold.ts   折叠命令对
     segmentsView.ts   Segments 树视图（光标联动 + 亮暗镜像）+ Go to Segment
-    markersView.ts    Markers 树视图（按文件分组，guide 壳 + loose 标记行序混排）
+    markersView.ts    Markers 树视图（按文件分组，guide 壳 + loose 标记混排，同级拖动排序）
     entries.ts        入口点引擎：按版本缓存的扫描/分类，CodeLens + QuickPick 消费
     entriesView.ts    Entry Points 树视图（文件层平铺 + Module 组懒扫描流式填充）
     trailView.ts      Trail 树视图（记录器 + LSP 验证 + 可见性门控 + 回放缓冲 + 路线播种/点亮）
@@ -226,7 +227,7 @@ src/
 
 统一光标管线：`selection 变化 → 找函数 → 喂 trail/各视图 reveal → 算 tint → 算段落 → 算焦点 → compositor.render`。中途文档/光标再变则丢弃（令牌失效）。settled 状态是唯一数据源：trail 记录器与 Markers / Segments 两个视图的光标跟随都消费它（Entry Points 视图跟随活动编辑器换文件，不跟随光标）。
 
-存储两处：统一标记仓库（workspaceState，单 key `sightread.marks`；2026-08-11 由 markers/guides 双 key 合并，首次激活自动迁移），harness 运行时长（globalState——时长属于本机的 CLI，不属于某个 workspace）。段落是带缓存的现算，变量染色和折叠零存储，阅读轨迹与 AI 路线纯内存（关窗即弃）。
+标记数据存于 workspaceState 的 `sightread.marks`（2026-08-11 由 markers/guides 双 key 合并，首次激活自动迁移），Markers 手动展示顺序独立存于 `sightread.markersViewOrder`。harness 运行时长存于 globalState——时长属于本机的 CLI，不属于某个 workspace。段落是带缓存的现算，变量染色和折叠零存储，阅读轨迹与 AI 路线纯内存（关窗即弃）。
 可观察性：一个 **"SightRead" Output channel**（extension.ts 创建、Guide/Route 两个 feature 共享）记录每次 AI 运行——解读与路线一视同仁：原始回复、解析结果/失败原因、hop 丢弃记录。
 
 ## 五、UI 面规范（2026-08-11 定）
